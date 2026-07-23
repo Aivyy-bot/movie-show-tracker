@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Movie & Show Tracker</title>
+ 
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial,Helvetica,sans-serif;
+}
+ 
+body{
+    background:#3f0827;
+    color:rgb(242, 242, 242);
+}
+ 
+header{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    padding:20px;
+    background:#f9b5e3;
+}
+ 
+.controls{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+}
+ 
+input,select{
+    padding:10px;
+    border:none;
+    border-radius:8px;
+}
+ 
+.container{
+    display:grid;
+    grid-template-columns:250px 1fr;
+}
+ 
+aside{
+    background:#000000;
+    padding:20px;
+    min-height:100vh;
+}
+ 
+aside h2{
+    margin-bottom:15px;
+}
+ 
+.watch-item{
+    margin-bottom:10px;
+    padding:10px;
+    background:#d42dc3;
+    border-radius:8px;
+}
+ 
+#movies{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+    gap:20px;
+    padding:20px;
+}
+ 
+.card{
+    background:#f375cb;
+    border-radius:10px;
+    overflow:hidden;
+    cursor:pointer;
+    transition:.3s;
+}
+ 
+.card:hover{
+    transform:translateY(-5px);
+}
+ 
+.card img{
+    width:100%;
+    height:320px;
+    object-fit:cover;
+}
+ 
+.info{
+    padding:15px;
+}
+ 
+.heart{
+    font-size:22px;
+    cursor:pointer;
+    color:rgb(0, 0, 0);
+}
+ 
+.heart.saved{
+    color:red;
+}
+ 
+#loading,#empty,#error{
+    text-align:center;
+    padding:40px;
+    font-size:22px;
+}
+ 
+.hidden{
+    display:none;
+}
+ 
+#modal{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,.8);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    padding:20px;
+}
+ 
+.modal-content{
+    background:#222;
+    max-width:700px;
+    width:100%;
+    border-radius:10px;
+    overflow:hidden;
+}
+ 
+.modal-content img{
+    width:100%;
+}
+ 
+.modal-body{
+    padding:20px;
+}
+ 
+button{
+    margin-top:15px;
+    padding:10px 20px;
+    border:none;
+    cursor:pointer;
+    background:#ff4757;
+    color:white;
+    border-radius:5px;
+}
+ 
+@media(max-width:768px){
+.container{
+grid-template-columns:1fr;
+}
+ 
+aside{
+min-height:auto;
+}
+}
+</style>
+</head>
+<body>
+ 
+<header>
+ 
+<h1>🎬🍿 Movie Tracker</h1>
+ 
+<div class="controls">
+ 
+<input id="search" placeholder="Search movie">
+ 
+<select id="genre">
+<option value="">All Genres</option>
+</select>
+ 
+</div>
+ 
+</header>
+ 
+<div class="container">
+ 
+<aside>
+ 
+<h2>Watchlist</h2>
+ 
+<div id="watchlist"></div>
+ 
+</aside>
+ 
+<main>
+ 
+<div id="loading">Loading...</div>
+ 
+<div id="empty" class="hidden">Search for a movie.</div>
+ 
+<div id="error" class="hidden">Unable to load movies.</div>
+ 
+<div id="movies"></div>
+ 
+</main>
+ 
+</div>
+ 
+<div id="modal"></div>
+ 
+<script>
+const API_KEY="745617f35483a1029a6f15a27f33368e";
+ 
+const IMAGE="https://image.tmdb.org/t/p/w500";
+ 
+const movies=document.getElementById("movies");
+const loading=document.getElementById("loading");
+const empty=document.getElementById("empty");
+const error=document.getElementById("error");
+const modal=document.getElementById("modal");
+const watchlistDiv=document.getElementById("watchlist");
+const search=document.getElementById("search");
+const genre=document.getElementById("genre");
+ 
+let watchlist=JSON.parse(localStorage.getItem("watchlist"))||[];
+let genres=[];
+ 
+renderWatchlist();
+ 
+async function loadGenres(){
+ 
+const res=await fetch(`https://api.themoviedb.org/3/genre/movie/list?api_key=${API_KEY}`);
+ 
+const data=await res.json();
+ 
+genres=data.genres;
+ 
+genres.forEach(g=>{
+genre.innerHTML+=`<option value="${g.id}">${g.name}</option>`;
+});
+ 
+}
+ 
+async function searchMovie(query="Marvel"){
+ 
+loading.classList.remove("hidden");
+error.classList.add("hidden");
+empty.classList.add("hidden");
+ 
+try{
+ 
+const res=await fetch(`https://api.themoviedb.org/3/search/movie?api_key=${API_KEY}&query=${query}`);
+ 
+const data=await res.json();
+ 
+displayMovies(data.results);
+ 
+}catch{
+ 
+error.classList.remove("hidden");
+ 
+}
+ 
+loading.classList.add("hidden");
+ 
+}
+ 
+function displayMovies(list){
+ 
+movies.innerHTML="";
+ 
+if(list.length===0){
+ 
+empty.textContent="No movies found.";
+empty.classList.remove("hidden");
+return;
+ 
+}
+ 
+let filtered=list;
+ 
+if(genre.value){
+ 
+filtered=filtered.filter(movie=>movie.genre_ids.includes(Number(genre.value)));
+ 
+}
+ 
+filtered.forEach(movie=>{
+ 
+const saved=watchlist.some(m=>m.id===movie.id);
+ 
+const card=document.createElement("div");
+ 
+card.className="card";
+ 
+card.innerHTML=`
+ 
+<img src="${movie.poster_path?IMAGE+movie.poster_path:'https://via.placeholder.com/500x750'}">
+ 
+<div class="info">
+ 
+<h3>${movie.title}</h3>
+ 
+<p>⭐ ${movie.vote_average}</p>
+ 
+<span class="heart ${saved?'saved':''}" data-id="${movie.id}">❤</span>
+ 
+</div>
+ 
+`;
+ 
+card.querySelector("img").onclick=()=>movieDetails(movie.id);
+ 
+card.querySelector(".heart").onclick=(e)=>{
+ 
+e.stopPropagation();
+ 
+toggleWatch(movie);
+ 
+};
+ 
+movies.append(card);
+ 
+});
+ 
+}
+ 
+function toggleWatch(movie){
+ 
+const exists=watchlist.find(m=>m.id===movie.id);
+ 
+if(exists){
+ 
+watchlist=watchlist.filter(m=>m.id!==movie.id);
+ 
+}else{
+ 
+watchlist.push(movie);
+ 
+}
+ 
+localStorage.setItem("watchlist",JSON.stringify(watchlist));
+ 
+renderWatchlist();
+ 
+displayMovies([...document.querySelectorAll(".card")]);
+ 
+searchMovie(search.value||"Marvel");
+ 
+}
+ 
+function renderWatchlist(){
+ 
+watchlistDiv.innerHTML="";
+ 
+if(watchlist.length===0){
+ 
+watchlistDiv.innerHTML="<p>No saved movies.</p>";
+ 
+return;
+ 
+}
+ 
+watchlist.forEach(movie=>{
+ 
+watchlistDiv.innerHTML+=`
+<div class="watch-item">${movie.title}</div>
+`;
+ 
+});
+ 
+}
+ 
+async function movieDetails(id){
+ 
+const res=await fetch(`https://api.themoviedb.org/3/movie/${id}?api_key=${API_KEY}`);
+ 
+const movie=await res.json();
+ 
+modal.style.display="flex";
+ 
+modal.innerHTML=`
+ 
+<div class="modal-content">
+ 
+<img src="${IMAGE+movie.poster_path}">
+ 
+<div class="modal-body">
+ 
+<h2>${movie.title}</h2>
+ 
+<p><b>Genres:</b> ${movie.genres.map(g=>g.name).join(", ")}</p>
+ 
+<p><b>Runtime:</b> ${movie.runtime} min</p>
+ 
+<p><b>Rating:</b> ⭐ ${movie.vote_average}</p>
+ 
+<p>${movie.overview}</p>
+ 
+<p><b>Release:</b> ${movie.release_date}</p>
+ 
+<button onclick="closeModal()">Close</button>
+ 
+</div>
+ 
+</div>
+ 
+`;
+ 
+}
+ 
+function closeModal(){
+ 
+modal.style.display="none";
+ 
+}
+ 
+modal.onclick=(e)=>{
+ 
+if(e.target===modal)closeModal();
+ 
+}
+ 
+search.addEventListener("input",()=>{
+ 
+searchMovie(search.value||"Marvel");
+ 
+});
+ 
+genre.addEventListener("change",()=>{
+ 
+searchMovie(search.value||"Marvel");
+ 
+});
+ 
+loadGenres();
+ 
+searchMovie();
+</script>
+ 
+</body>
+</html>
